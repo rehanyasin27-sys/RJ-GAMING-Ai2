@@ -1,0 +1,225 @@
+
+name: Build RJ GAMING AI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Generate Android project
+        run: |
+          mkdir -p app/src/main/java/com/rjgaming/ai
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "RJ_GAMING_AI"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.rjgaming.ai'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.rjgaming.ai'
+                  minSdk 23
+                  targetSdk 32
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <application android:theme="@style/AppTheme" android:label="RJ GAMING AI">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".OverlayService" android:exported="false"/>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#00E5FF</item>
+                  <item name="android:statusBarColor">#080D16</item>
+                  <item name="android:navigationBarColor">#080D16</item>
+                  <item name="android:windowBackground">#080D16</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/java/com/rjgaming/ai/MainActivity.kt <<'EOF'
+          package com.rjgaming.ai
+
+          import android.app.*
+          import android.os.*
+          import android.content.*
+          import android.graphics.Color
+          import android.provider.Settings
+          import android.net.Uri
+          import android.view.Gravity
+          import android.widget.*
+
+          class MainActivity : Activity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val root = LinearLayout(this).apply {
+                      orientation = 1
+                      gravity = Gravity.CENTER
+                      setPadding(24,24,24,24)
+                      setBackgroundColor(Color.rgb(8,13,22))
+                  }
+                  fun label(s:String, size:Float, color:Int) =
+                      TextView(this).apply {
+                          text=s; textSize=size; setTextColor(color)
+                          gravity=Gravity.CENTER
+                          setPadding(8,16,8,16)
+                      }
+                  root.addView(label("亗 RJ GAMING AI",30f,Color.CYAN))
+                  root.addView(label("ULTIMATE GAMING TOOL",16f,Color.WHITE))
+                  root.addView(label("OnePlus Nord N200 | Android 12",13f,Color.LTGRAY))
+                  val btn = Button(this).apply {
+                      text="ENABLE FLOATING GAME PANEL"
+                      setOnClickListener {
+                          if (!Settings.canDrawOverlays(this@MainActivity)) {
+                              startActivity(Intent(
+                                  Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                  Uri.parse("package:$packageName")
+                              ))
+                          } else {
+                              startService(Intent(this@MainActivity,OverlayService::class.java))
+                          }
+                      }
+                  }
+                  root.addView(btn)
+                  val refresh = Button(this).apply {
+                      text="DEVICE BATTERY STATUS"
+                      setOnClickListener {
+                          val bm=getSystemService(BATTERY_SERVICE) as BatteryManager
+                          val pct=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                          Toast.makeText(this@MainActivity,"Battery: $pct%",Toast.LENGTH_LONG).show()
+                      }
+                  }
+                  root.addView(refresh)
+                  root.addView(label("FPS readings and AI enemy detection are not included. No PUBG automation.",12f,Color.LTGRAY))
+                  setContentView(root)
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/rjgaming/ai/OverlayService.kt <<'EOF'
+          package com.rjgaming.ai
+
+          import android.app.Service
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.PixelFormat
+          import android.os.IBinder
+          import android.view.*
+          import android.widget.*
+
+          class OverlayService : Service() {
+              private var wm:WindowManager?=null
+              private var panel:LinearLayout?=null
+
+              override fun onStartCommand(i:Intent?,f:Int,s:Int):Int {
+                  if(panel==null) showPanel()
+                  return START_NOT_STICKY
+              }
+
+              private fun showPanel() {
+                  wm=getSystemService(WINDOW_SERVICE) as WindowManager
+                  val box=LinearLayout(this).apply {
+                      orientation=1
+                      setPadding(16,12,16,12)
+                      setBackgroundColor(Color.rgb(18,28,45))
+                  }
+                  box.addView(TextView(this).apply {
+                      text="亗 RJ GAMING AI"
+                      textSize=18f
+                      setTextColor(Color.CYAN)
+                  })
+                  box.addView(TextView(this).apply {
+                      text="GAME PANEL • Stay focused"
+                      textSize=13f
+                      setTextColor(Color.WHITE)
+                  })
+                  box.addView(Button(this).apply {
+                      text="CLOSE"
+                      setOnClickListener { stopSelf() }
+                  })
+                  val type=if(Build.VERSION.SDK_INT>=26)
+                      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                  else WindowManager.LayoutParams.TYPE_PHONE
+                  val p=WindowManager.LayoutParams(
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      type,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                      PixelFormat.TRANSLUCENT
+                  )
+                  p.gravity=Gravity.TOP or Gravity.END
+                  p.y=180
+                  panel=box
+                  wm?.addView(box,p)
+              }
+
+              override fun onDestroy() {
+                  panel?.let { wm?.removeView(it) }
+                  panel=null
+                  super.onDestroy()
+              }
+              override fun onBind(i:Intent?):IBinder?=null
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RJ-GAMING-AI-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          
